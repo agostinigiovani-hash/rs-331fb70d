@@ -885,12 +885,26 @@ else{$('t-conf').classList.add('hint')}
   const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   if(standalone)return;
   const box=document.getElementById('inst'),btn=document.getElementById('inst-btn'),txt=document.getElementById('inst-txt');
-  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-  let dp=null;
-  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;box.classList.remove('hide')});
+  const ua=navigator.userAgent;
+  const ios=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const android=/android/i.test(ua);
+  const inapp=/FBAN|FBAV|Instagram|Line\/|Snapchat|MiuiBrowser.*XiaoMi|; wv\)|WhatsApp|Telegram/i.test(ua);
+  let dp=null,shown=false;
+  function manual(msg){txt.textContent=msg;btn.classList.add('hide');box.classList.remove('hide');shown=true}
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;txt.textContent='Tenha o app na tela inicial, em tela cheia e funcionando sem internet.';btn.classList.remove('hide');box.classList.remove('hide');shown=true});
   btn.onclick=async()=>{if(dp){dp.prompt();try{await dp.userChoice}catch(e){}dp=null;box.classList.add('hide')}};
   window.addEventListener('appinstalled',()=>box.classList.add('hide'));
-  if(ios){txt.textContent='No iPhone: toque no botão Compartilhar do Safari e depois em "Adicionar à Tela de Início".';btn.classList.add('hide');box.classList.remove('hide')}
+  function fallback(){
+    if(dp||shown)return;
+    if(ios){
+      if(/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua))manual('No iPhone a instalação só funciona no Safari. Copie este endereço e abra no Safari; depois toque em Compartilhar e em "Adicionar à Tela de Início".');
+      else manual('Para instalar: toque no botão Compartilhar (quadrado com seta, embaixo na tela) e depois em "Adicionar à Tela de Início".');
+    }else if(android){
+      if(inapp)manual('Você abriu dentro de outro aplicativo. Toque nos três pontinhos ⋮ e escolha "Abrir no Chrome" (ou "Abrir no navegador"). Depois, no Chrome, toque em Instalar.');
+      else manual('Para instalar: toque no menu do navegador (três pontinhos ⋮ ou ≡) e escolha "Instalar aplicativo" ou "Adicionar à tela inicial". Se não aparecer, abra este link no Chrome.');
+    }
+  }
+  setTimeout(fallback,2500);
 })();
 
 /* Acesso */
