@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Registro de Segurança em Campo</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#17211c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Registro SST">
 <style>
 :root{--bg:#f3f5f4;--card:#fff;--ink:#17211c;--mut:#5d6b64;--line:#d6dcd8;--pri:#1f6f4a;--pri2:#e6f2ec;--warn:#b42318;--amb:#b7791f}
 *{box-sizing:border-box}
@@ -63,6 +69,7 @@ canvas.sig{width:100%;height:130px;border:1px dashed #9aa8a0;border-radius:8px;b
   </nav>
 </header>
 <main>
+<div id="inst" class="card hide" style="border-color:#1f6f4a;background:#e6f2ec"><b>Instalar como aplicativo</b><div class="note" id="inst-txt">Tenha o app na tela inicial, em tela cheia e funcionando sem internet.</div><button class="btn small" id="inst-btn" type="button" style="margin-top:8px">Instalar</button></div>
 
 <!-- NOVO -->
 <section id="v-novo">
@@ -666,17 +673,18 @@ function checkReinc(){
 $('colab').oninput=checkReinc;
 
 /* Fotos */
+let photoQ=Promise.resolve();
 function addFiles(files){
   const arr=Array.from(files||[]);
   const room=4-fotos.length;
   if(arr.length>room)toast('Máximo de 4 fotos.');
-  arr.slice(0,Math.max(room,0)).forEach(f=>compress(f).then(p=>{fotos.push(p);renderFotos()}).catch(()=>toast('Não foi possível ler a foto.')));
+  arr.slice(0,Math.max(room,0)).forEach(f=>{photoQ=photoQ.then(()=>compress(f)).then(p=>{if(fotos.length<4){fotos.push(p);renderFotos()}}).catch(()=>toast('Não foi possível ler a foto.'))});
 }
 function compress(file){return new Promise((res,rej)=>{
   const url=URL.createObjectURL(file);const im=new Image();
-  im.onload=()=>{const M=1100;let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+  im.onload=()=>{const M=1000;let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
     const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(url);
-    res({data:c.toDataURL('image/jpeg',0.72),w,h,cap:''})};
+    setTimeout(()=>res({data:c.toDataURL('image/jpeg',0.7),w,h,cap:''}),0)};
   im.onerror=()=>{URL.revokeObjectURL(url);rej()};im.src=url})}
 function renderFotos(){
   const box=$('photos');box.innerHTML='';
@@ -693,15 +701,18 @@ $('f-gal').onchange=e=>{addFiles(e.target.files);e.target.value=''};
 
 /* Assinaturas */
 function setupSig(id){
-  const c=$(id),ctx=c.getContext('2d');let draw=false,has=false;
-  function size(){const r=c.getBoundingClientRect();const img=has?c.toDataURL():null;c.width=Math.max(1,Math.round(r.width*2));c.height=Math.round(130*2);ctx.lineWidth=3.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#111';
-    if(img){const i=new Image();i.onload=()=>ctx.drawImage(i,0,0,c.width,c.height);i.src=img}}
+  const c=$(id),ctx=c.getContext('2d');let draw=false,has=false,tm=null;
+  function style(){ctx.lineWidth=3.5;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#111'}
+  function size(force){const r=c.getBoundingClientRect();const w=Math.max(1,Math.round(r.width*2));if(!force&&c.width===w&&c.height===260)return;
+    let tmp=null;if(has&&c.width>1){tmp=document.createElement('canvas');tmp.width=c.width;tmp.height=c.height;tmp.getContext('2d').drawImage(c,0,0)}
+    c.width=w;c.height=260;style();if(tmp)ctx.drawImage(tmp,0,0,c.width,c.height)}
   function pos(e){const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]}
   c.addEventListener('pointerdown',e=>{draw=true;has=true;c.setPointerCapture(e.pointerId);const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.1,y+.1);ctx.stroke();e.preventDefault()});
   c.addEventListener('pointermove',e=>{if(!draw)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke();e.preventDefault()});
   ['pointerup','pointercancel'].forEach(ev=>c.addEventListener(ev,()=>draw=false));
-  setTimeout(size,50);window.addEventListener('resize',()=>{if(!has)size()});
-  return{get(){return has?{data:c.toDataURL('image/png'),w:c.width,h:c.height}:null},clear(){has=false;size();ctx.clearRect(0,0,c.width,c.height)}};
+  setTimeout(()=>size(true),50);
+  window.addEventListener('resize',()=>{clearTimeout(tm);tm=setTimeout(()=>size(false),250)});
+  return{get(){return has?{data:c.toDataURL('image/png'),w:c.width,h:c.height}:null},clear(){has=false;size(true);ctx.clearRect(0,0,c.width,c.height)}};
 }
 const sigs={sig1:setupSig('sig1'),sig2:setupSig('sig2')};
 document.querySelectorAll('[data-clr]').forEach(b=>b.onclick=()=>sigs[b.dataset.clr].clear());
@@ -835,6 +846,7 @@ $('b-pdf').onclick=async()=>{
   if(tipo==='epi'&&!$('colab').value.trim()){toast('Informe o nome do colaborador.');$('colab').focus();return}
   if(tipo==='epi'&&!selEpis.size){toast('Marque o EPI não utilizado.');return}
   const btn=$('b-pdf');btn.disabled=true;btn.textContent='Gerando…';
+  await new Promise(r=>setTimeout(r,80));
   try{
     const colab=$('colab').value.trim();
     const prev=tipo==='epi'?hist.filter(h=>h.tipo==='epi'&&norm(h.colab)===norm(colab)).length:0;
@@ -864,6 +876,21 @@ function resetForm(){
 $('dt').value=nowLocal();setTipo('epi');refreshLists();
 if(conf.tec)$('l-sig2').textContent='Técnico de segurança — '+conf.tec;
 else{$('t-conf').classList.add('hint')}
+})();
+
+/* App instalável */
+(function(){
+  if(window.claude)return;
+  try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  if(standalone)return;
+  const box=document.getElementById('inst'),btn=document.getElementById('inst-btn'),txt=document.getElementById('inst-txt');
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  let dp=null;
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;box.classList.remove('hide')});
+  btn.onclick=async()=>{if(dp){dp.prompt();try{await dp.userChoice}catch(e){}dp=null;box.classList.add('hide')}};
+  window.addEventListener('appinstalled',()=>box.classList.add('hide'));
+  if(ios){txt.textContent='No iPhone: toque no botão Compartilhar do Safari e depois em "Adicionar à Tela de Início".';btn.classList.add('hide');box.classList.remove('hide')}
 })();
 
 /* Acesso */
